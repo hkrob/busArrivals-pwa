@@ -9,6 +9,8 @@ import { stopsUpdatedLabel } from './status';
 
 export const SOURCE_URL = 'https://github.com/hkrob/busArrivals-pwa';
 export const ANDROID_URL = 'https://github.com/hkrob/busArrivals';
+/** Always the latest release's APK (the release workflow uploads it under this fixed name too). */
+export const ANDROID_APK_URL = `${ANDROID_URL}/releases/latest/download/busArrivals.apk`;
 export const DATA_URL = 'https://data.gov.hk/en-data/dataset/hk-td-tis_21-etakmb';
 
 export interface AboutEnv {
@@ -47,6 +49,23 @@ export function aboutScreen(m: Model, env: AboutEnv, openFeedback: () => void): 
   ];
   if (env.install) out.push(linkRow('download', tr('Install the app', '安裝應用程式'), tr('Add Bus Arrivals to your home screen. It opens offline too.', '將「巴士到站」加到主畫面，離線時也能開啟。'), null, env.install));
 
+  // The Android app: what it adds over the web, and how to get it (an APK from GitHub, not Google Play).
+  out.push(header(tr('Android app', 'Android 應用程式')));
+  out.push(h('div', { class: 'android' },
+    h('p', { class: 'android-lead' }, tr(
+      'Bus Arrivals is also an Android app, with the same map, stops and favourites as here, plus what only an installed app can do:',
+      '「巴士到站」亦有 Android 應用程式，地圖、巴士站及收藏與這裡相同，並加上只有安裝的應用程式才做得到的功能：')),
+    h('ul', { class: 'bullets' },
+      h('li', null, tr('Arrival alerts: choose 2, 5, 10 or 15 minutes and get a notification when your bus is that close, even with the app closed',
+        '到站提醒：選擇 2、5、10 或 15 分鐘，巴士快到時會通知你，即使已關閉應用程式')),
+      h('li', null, tr('A home-screen widget with your favourite buses and their next times', '主畫面小工具，顯示收藏路線的下一班車時間')),
+      h('li', null, tr('Keeps itself up to date', '自動保持最新版本'))),
+    h('p', { class: 'android-note' }, tr(
+      'Free, with no accounts, ads or tracking. Android 8 or later, about 3.5 MB. It installs from GitHub rather than Google Play: open the downloaded file, and the first time Android asks you to allow installs from your browser.',
+      '免費，沒有帳戶、廣告或追蹤。需要 Android 8 或以上，約 3.5 MB。應用程式從 GitHub 而非 Google Play 安裝：開啟下載的檔案；第一次安裝時，Android 會要求你允許從瀏覽器安裝。')),
+    h('a', { class: 'pill-btn', href: ANDROID_APK_URL, rel: 'noopener' }, icon('download', 20), tr('Download for Android', '下載 Android 版'))));
+  out.push(linkRow('openInNew', tr('Android releases', 'Android 版本發佈'), tr("What's new in each version, and each download's SHA-256", '各版本的新功能及下載檔案的 SHA-256'), `${ANDROID_URL}/releases`));
+
   // Updates: the service worker brings new versions; this says whether one is waiting.
   out.push(header(tr('Updates', '更新')));
   const ready = m.updateReady;
@@ -80,7 +99,6 @@ export function aboutScreen(m: Model, env: AboutEnv, openFeedback: () => void): 
   out.push(linkRow('openInNew', 'DATA.GOV.HK', tr('The open data behind the arrival times', '到站時間背後的開放數據'), DATA_URL));
   out.push(linkRow('openInNew', tr('Privacy', '私隱政策'), tr('No accounts, ads or tracking. Location stays on your device.', '沒有帳戶、廣告或追蹤，位置只留在你的裝置。'), `${SOURCE_URL}/blob/main/PRIVACY.md`));
   out.push(linkRow('openInNew', 'github.com/hkrob/busArrivals-pwa', tr('Source code for this web app', '此網頁應用程式的原始碼'), SOURCE_URL));
-  out.push(linkRow('openInNew', tr('Android app', 'Android 應用程式'), tr('Bus Arrivals for Android, with arrival alerts and a widget', 'Android 版「巴士到站」，附到站提醒及小工具'), `${ANDROID_URL}/releases`));
 
   out.push(header(tr("What's new", '新功能')));
   if (env.releases.length === 0) out.push(h('div', { class: 'note' }, tr('No release notes available.', '沒有版本說明。')));

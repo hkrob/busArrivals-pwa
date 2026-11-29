@@ -263,6 +263,10 @@ a { color: inherit; text-decoration: none; }
 .update { display: flex; flex-direction: column; align-items: flex-start; }
 .bold16 { font-size: 16px; font-weight: 700; }
 .data-note { color: var(--subtext); font-size: 14px; line-height: 20px; padding: 4px 24px; margin: 0; }
+.android { padding: 4px 24px 8px; }
+.android-lead { margin: 4px 0 6px; font-size: 16px; line-height: 22px; }
+.android-note { margin: 10px 0 0; color: var(--subtext); font-size: 14px; line-height: 20px; }
+a.pill-btn { display: inline-flex; align-items: center; gap: 8px; }
 .installed { color: var(--accent); background: var(--accentTint); font-size: 10px; font-weight: 700; letter-spacing: 0.6px; padding: 3px 8px; border-radius: 99px; }
 
 /* ---- Feedback dialog */
