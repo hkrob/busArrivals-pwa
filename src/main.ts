@@ -267,9 +267,25 @@ addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEven
 // Safari drops a site's storage after a week without a visit unless it's installed or storage is persisted.
 navigator.storage?.persist?.().catch(() => undefined);
 
+/**
+ * Switches to the waiting version and reloads. workbox-window's own reload only follows its "controlling" event,
+ * which a phone could miss: the button then did nothing. So this tells the waiting worker itself, reloads on any
+ * controller change, and reloads anyway after a few seconds.
+ */
+function applyUpdate() {
+  aboutEnv.setUpdateState('updating');
+  let done = false;
+  const reload = () => { if (!done) { done = true; location.reload(); } };
+  navigator.serviceWorker.addEventListener('controllerchange', reload, { once: true });
+  const waiting = updateCtl.reg?.waiting;
+  if (waiting) waiting.postMessage({ type: 'SKIP_WAITING' });
+  else updateCtl.update?.(true);
+  setTimeout(reload, 4000);
+}
+
 if ('serviceWorker' in navigator) {
   updateCtl.update = registerSW({
-    onNeedRefresh() { model.updateReady = () => { updateCtl.update?.(true); }; model.changed(); },
+    onNeedRefresh() { model.updateReady = applyUpdate; model.changed(); },
     onRegisteredSW(_url, reg) {
       updateCtl.reg = reg ?? null;
       // Check for a new version every few hours while the app stays open.

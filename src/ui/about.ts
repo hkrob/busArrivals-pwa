@@ -20,7 +20,7 @@ export interface AboutEnv {
   /** Set when the browser offers to install the app. */
   install: (() => void) | null;
   checkForUpdate: () => Promise<boolean>;
-  updateState: 'idle' | 'checking' | 'latest' | 'failed';
+  updateState: 'idle' | 'checking' | 'latest' | 'failed' | 'updating';
   setUpdateState: (s: AboutEnv['updateState']) => void;
 }
 
@@ -69,13 +69,15 @@ export function aboutScreen(m: Model, env: AboutEnv, openFeedback: () => void): 
   // Updates: the service worker brings new versions; this says whether one is waiting.
   out.push(header(tr('Updates', '更新')));
   const ready = m.updateReady;
-  const status = ready ? tr('A new version is ready', '新版本已準備好')
+  const updating = env.updateState === 'updating';
+  const status = updating ? tr('Updating…', '正在更新…')
+    : ready ? tr('A new version is ready', '新版本已準備好')
     : env.updateState === 'checking' ? tr('Checking…', '檢查中…')
     : env.updateState === 'failed' ? tr("Couldn't check. Check your connection.", '無法檢查，請檢查網絡連線。')
     : env.updateState === 'latest' ? tr("You're on the latest version", '你正在使用最新版本')
     : tr('Updates install themselves the next time you open the app', '下次開啟應用程式時會自動更新');
-  const btn = h('button', { class: ready ? 'pill-btn' : 'pill-btn quiet', disabled: env.updateState === 'checking' && !ready },
-    ready ? tr('Reload to update', '重新載入以更新') : env.updateState === 'latest' ? tr('Check again', '再次檢查') : tr('Check for updates', '檢查更新'));
+  const btn = h('button', { class: ready ? 'pill-btn' : 'pill-btn quiet', disabled: updating || (env.updateState === 'checking' && !ready) },
+    updating ? tr('Updating…', '正在更新…') : ready ? tr('Reload to update', '重新載入以更新') : env.updateState === 'latest' ? tr('Check again', '再次檢查') : tr('Check for updates', '檢查更新'));
   btn.addEventListener('click', async () => {
     if (ready) { ready(); return; }
     env.setUpdateState('checking');

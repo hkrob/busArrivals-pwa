@@ -3,6 +3,10 @@
 Newest first. The newest "## version" section is shown in full under "What's new" on the About tab;
 older ones show only their "> " summary line. Write it for people, not for developers.
 
+## 1.0.2
+> "Reload to update" works
+- Tapping "Reload to update" on the About tab sometimes did nothing. It now shows "Updating…" and switches to the new version within a few seconds.
+
 ## 1.0.1
 > Meet the Android app
 - About now introduces Bus Arrivals for Android, with arrival alerts and a home-screen widget, and a button to download it.
