@@ -3,6 +3,11 @@
 Newest first. The newest "## version" section is shown in full under "What's new" on the About tab;
 older ones show only their "> " summary line. Write it for people, not for developers.
 
+## 1.1.0
+> Routes run by both KMB and Citybus show both companies' buses
+- On routes the two companies run together, such as 619, 116 and 101, the times now include both companies' buses, soonest first. Each time is marked with a red (KMB) or yellow (Citybus) dot, and the bus page tags each of the next arrivals KMB or CTB.
+- The route line on the bus page still follows the company you opened; a note says the other company's buses are in the times above.
+
 ## 1.0.2
 > "Reload to update" works
 - Tapping "Reload to update" on the About tab sometimes did nothing. It now shows "Updating…" and switches to the new version within a few seconds.
