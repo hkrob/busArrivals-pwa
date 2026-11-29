@@ -1,7 +1,7 @@
 import { ARRIVAL_SORTS, label, minutes, sortLabel, sortRows } from '../data/arrivals';
 import { distanceLabel, metres, nearest } from '../data/geo';
 import type { Company, FavRoute, FavStop, Lang, RouteArrivals, RouteInfo, Stop } from '../data/models';
-import { companyName, favRouteKeyOf, favToStop, isSpecial, main, of, routeInfoKey, rowFavKey, stopIds, stopKey } from '../data/models';
+import { answersFor, seenAs, companyName, favToStop, isSpecial, main, of, routeInfoKey, rowFavKey, stopCos, stopKey, stopKeys } from '../data/models';
 import { coAt } from '../data/joint';
 import { ourTime } from '../data/routeDetail';
 import type { RouteStop } from '../data/routeDetail';
@@ -11,7 +11,7 @@ import { MIN_STOP_ZOOM } from '../app/model';
 import { KEEP_PASSED, routeSummary, stateOf } from './busState';
 import type { StopState } from './busState';
 import {
-  companyColor, companyTag, divider, emptyState, h, header, icon, iconBtn, pressable, routeBadge, secondName, segmented,
+  companiesName, companyTag, divider, emptyState, h, header, icon, iconBtn, pressable, routeBadge, secondName, segmented, stopDot,
   skeletonBar, skeletonRows, sortBar,
 } from './dom';
 import { stopMap } from './map';
@@ -48,19 +48,19 @@ export function topBar(m: Model, version: string): HTMLElement {
 // ---------------------------------------------------------------- Home
 
 function nearbyRow(m: Model, s: Stop, d: number, fav: boolean, lang: Lang): HTMLElement {
-  const row = h('div', { class: 'row nearby', 'aria-label': `${of(s.name, lang)}, ${companyName(s.co)}, ${distanceLabel(d)}` + (fav ? tr(', favourite', '，已收藏') : '') },
-    h('span', { class: 'co-dot', style: `background:${companyColor(s.co)}` }),
+  const row = h('div', { class: 'row nearby', 'aria-label': `${of(s.name, lang)}, ${companiesName(stopCos(s))}, ${distanceLabel(d)}` + (fav ? tr(', favourite', '，已收藏') : '') },
+    stopDot(stopCos(s)),
     h('div', { class: 'grow' },
       h('div', { class: 'line' }, h('span', { class: 'name' }, main(s.name, lang)), fav && star()),
       secondName(s.name, lang, 'name2'),
-      h('div', { class: 'sub' }, companyName(s.co))),
+      h('div', { class: 'sub' }, companiesName(stopCos(s)))),
     h('div', { class: 'dist' }, distanceLabel(d)));
   return pressable(row, () => m.openStop(s), () => m.toggleFavStop(s), favLabel(fav));
 }
 
 export function homeList(m: Model, offerLocation: boolean, locate: () => void): HTMLElement[] {
   const lang = m.settings.lang;
-  const favKeys = new Set(m.favStops.map(stopKey));
+  const favKeys = favStopKeys(m);
   const from = m.location ?? m.camera.center;
   const near = nearest(m.stops.stops, from, 8);
   const loading = m.stops.stops.length === 0;
@@ -135,14 +135,14 @@ export function stopScreen(m: Model): HTMLElement[] {
   const s = m.stop;
   const lang = m.settings.lang;
   if (!s) return [emptyState(tr('No stop chosen', '未選擇巴士站'), tr('Pick a bus stop on the map, or from your favourites, to see the next buses.', '在地圖或收藏中選擇巴士站，查看下一班車。'), tr('Open the map', '打開地圖'), () => m.selectTab('Home'))];
-  const isFav = m.favStops.some((f) => stopKey(f) === stopKey(s));
+  const isFav = m.savedStops(s).length > 0;
   const bits = [m.location ? tr('', '距離 ') + distanceLabel(metres(m.location, s)) + tr(' away', '') : null, m.arrivals.updatedAt !== null ? updatedLabel(m.arrivals.updatedAt) : null].filter(Boolean);
   const out: HTMLElement[] = [
     h('div', { class: 'stop-head' },
       h('div', { class: 'stop-title-row' },
         h('div', { class: 'grow' }, h('h2', { class: 'stop-name' }, main(s.name, lang)), secondName(s.name, lang, 'stop-name2')),
         iconBtn(isFav ? 'star' : 'starOutline', isFav ? tr('Remove stop from favourites', '從收藏移除此站') : tr('Add stop to favourites', '收藏此站'), () => m.toggleFavStop(s), isFav ? 'var(--warning)' : 'var(--keyText)')),
-      h('div', { class: 'tag-row' }, companyTag(s.co), h('span', { class: 'sub14' }, bits.join(' · '))),
+      h('div', { class: 'tag-row' }, ...stopCos(s).map(companyTag), h('span', { class: 'sub14' }, bits.join(' · '))),
       m.arrivals.error ? h('div', { class: 'error-text' }, m.arrivals.error) : null),
     stopMapCard(m, s, () => m.showOnMap(s)),
   ];
@@ -243,7 +243,7 @@ export function busScreen(m: Model): HTMLElement[] {
   if (r.partner) out.push(h('div', { class: 'route-summary' }, tr(`Shows ${companyName(r.co)} buses. ${companyName(r.partner.co)} also runs this route; its buses are in the times above.`,
     `只顯示${companyName(r.co)}巴士。${companyName(r.partner.co)}亦行走此路線，其班次已包括在上面的時間。`)));
   if (line) {
-    const favStopKeys = new Set(m.favStops.flatMap((f) => (m.stops.find(stopKey(f)) ? stopIds(m.stops.find(stopKey(f))!) : [f.id]).map((id) => `${f.co}:${id}`)));
+    const favKeys = favStopKeys(m);
     const passed = line.busBefore ?? 0;
     const hidden = busUi.showPassed ? 0 : Math.max(0, passed - KEEP_PASSED);
     if (hidden > 0) {
@@ -257,7 +257,7 @@ export function busScreen(m: Model): HTMLElement[] {
       const k = `${i}:${s.id}`;
       const st = m.stops.find(`${r.co}:${s.id}`);
       const state = stateOf(line, i);
-      out.push(stopLineRow(s, ourTime(line, i), state, lang, m.now, favStopKeys.has(`${r.co}:${s.id}`), i === 0, i === line.stops.length - 1,
+      out.push(stopLineRow(s, ourTime(line, i), state, lang, m.now, favKeys.has(`${r.co}:${s.id}`), i === 0, i === line.stops.length - 1,
         busHere && !line.busAtStop, busHere && line.busAtStop,
         st ? () => { busUi.mapAt = busUi.mapAt === k ? null : k; m.changed(); } : null,
         () => m.toggleFavStopById(r.co, s.id), busUi.mapAt === k));
@@ -278,7 +278,7 @@ export function routesResults(m: Model): HTMLElement[] {
   const lang = m.settings.lang;
   const results = filterRoutes(m.routes.all, m.routeQuery, m.routeCo);
   const stops = filterStops(m.stops.stops, m.routeQuery, m.routeCo, m.location);
-  const favKeys = new Set(m.favStops.map(stopKey));
+  const favKeys = favStopKeys(m);
   const out: HTMLElement[] = [];
   if (m.routes.all.length === 0 && stops.length === 0 && m.routes.error !== null) {
     out.push(emptyState(tr('Route list unavailable', '無法取得路線列表'), m.routes.error, tr('Try again', '再試一次'), () => m.loadRoutes(true)));
@@ -319,9 +319,9 @@ export function routesResults(m: Model): HTMLElement[] {
 
 function stopResultRow(m: Model, s: Stop, lang: Lang, fav: boolean): HTMLElement {
   const far = m.location ? distanceLabel(metres(m.location, s)) : null;
-  const row = h('div', { class: 'row nearby', 'aria-label': tr('Stop ', '巴士站 ') + `${of(s.name, lang)}, ${companyName(s.co)}` + (far ? `, ${far}` : '') + (fav ? tr(', favourite', '，已收藏') : '') },
-    h('span', { class: 'co-dot', style: `background:${companyColor(s.co)}` }),
-    h('div', { class: 'grow' }, h('div', { class: 'line' }, h('span', { class: 'name' }, main(s.name, lang)), fav && star()), secondName(s.name, lang, 'name2'), h('div', { class: 'sub' }, companyName(s.co))),
+  const row = h('div', { class: 'row nearby', 'aria-label': tr('Stop ', '巴士站 ') + `${of(s.name, lang)}, ${companiesName(stopCos(s))}` + (far ? `, ${far}` : '') + (fav ? tr(', favourite', '，已收藏') : '') },
+    stopDot(stopCos(s)),
+    h('div', { class: 'grow' }, h('div', { class: 'line' }, h('span', { class: 'name' }, main(s.name, lang)), fav && star()), secondName(s.name, lang, 'name2'), h('div', { class: 'sub' }, companiesName(stopCos(s)))),
     far ? h('div', { class: 'dist' }, far) : null);
   return pressable(row, () => m.openStop(s), () => m.toggleFavStop(s), favLabel(fav));
 }
@@ -345,7 +345,7 @@ export function routeStopsScreen(m: Model): HTMLElement[] {
   const v = m.routeView!;
   const r = v.info;
   const lang = m.settings.lang;
-  const favKeys = new Set(m.favStops.map(stopKey));
+  const favKeys = favStopKeys(m);
   const reverse = m.routes.all.find((x) => x.co === r.co && x.route === r.route && x.dir !== r.dir && x.serviceType === r.serviceType)
     ?? m.routes.all.find((x) => x.co === r.co && x.route === r.route && x.dir !== r.dir);
   let other: HTMLElement | null = null;
@@ -378,11 +378,14 @@ export function routeStopsScreen(m: Model): HTMLElement[] {
 
 function rowFor(arrivals: Map<string, StopArrivals>, f: FavRoute): RouteArrivals {
   const k = stopKey(f.stop);
-  return arrivals.get(k)?.rows.find((r) => rowFavKey(r, k) === favRouteKeyOf(f))
+  const r = arrivals.get(k)?.rows.find((x) => answersFor(x, f.co, f.route, f.dir, f.serviceType));
+  return (r && seenAs(r, f.co, f.dir, f.serviceType))
     ?? { co: f.co, route: f.route, dir: f.dir, serviceType: f.serviceType, dest: f.dest, times: [], remark: { en: '', tc: '' } };
 }
 
-function favStopRow(m: Model, s: FavStop, a: StopArrivals | undefined, lang: Lang): HTMLElement {
+function favStopRow(m: Model, f: FavStop, a: StopArrivals | undefined, lang: Lang): HTMLElement {
+  // The stop as now shown: one company's, or a shared stand with both.
+  const s = m.stops.find(stopKey(f)) ?? favToStop(f);
   const soonest = sortRows(a?.rows ?? [], 'Next').filter((r) => r.times.length).slice(0, 3);
   let body: HTMLElement;
   if (soonest.length === 0 && (!a || a.loading)) body = skeletonBar(140);
@@ -393,10 +396,10 @@ function favStopRow(m: Model, s: FavStop, a: StopArrivals | undefined, lang: Lan
   }
   const row = h('div', { class: 'row fav-stop', 'aria-label': tr('Stop ', '巴士站 ') + of(s.name, lang) },
     h('div', { class: 'grow' },
-      h('div', { class: 'line gap8' }, h('span', { class: 'name17' }, main(s.name, lang)), companyTag(s.co)),
+      h('div', { class: 'line gap8' }, h('span', { class: 'name17' }, main(s.name, lang)), ...stopCos(s).map(companyTag)),
       secondName(s.name, lang, 'name2'),
       body));
-  return pressable(row, () => m.openStop(favToStop(s)), () => m.toggleFavStop(favToStop(s)), tr('Remove from favourites', '從收藏移除'));
+  return pressable(row, () => m.openStop(s), () => m.toggleFavStop(s), tr('Remove from favourites', '從收藏移除'));
 }
 
 export function favouritesScreen(m: Model): HTMLElement[] {
@@ -421,7 +424,14 @@ export function favouritesScreen(m: Model): HTMLElement[] {
   }
   if (m.favStops.length) {
     out.push(header(tr('Bus stops', '巴士站')));
-    for (const s of m.favStops) out.push(favStopRow(m, s, m.favArrivals.get(stopKey(s)), lang), divider());
+    // A KMB stop and its Citybus stop saved separately are one stop now that they're shown as one.
+    const seen = new Set<string>();
+    for (const s of m.favStops) {
+      const k = m.shownStopKey(s);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(favStopRow(m, s, m.favArrivals.get(stopKey(s)), lang), divider());
+    }
   }
   out.push(h('div', { class: 'hint' }, tr('Touch and hold a favourite to remove it.', '按住收藏項目即可移除。')));
   return out;
@@ -429,3 +439,8 @@ export function favouritesScreen(m: Model): HTMLElement[] {
 
 export { tabTitle, routeInfoKey };
 export type { Tab };
+
+/** Every key of each favourite's stop as now shown: a favourite saved under a KMB id marks the shared stand too. */
+function favStopKeys(m: Model): Set<string> {
+  return new Set(m.favStops.flatMap((f) => { const s = m.stops.find(stopKey(f)); return s ? [...stopKeys(s), stopKey(f)] : [stopKey(f)]; }));
+}

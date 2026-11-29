@@ -2,7 +2,7 @@ import { compareRouteKeys, routeKey, cmpStr } from '../data/arrivals';
 import type { RouteKey } from '../data/arrivals';
 import { metres } from '../data/geo';
 import type { Company, LatLon, RouteInfo, Stop } from '../data/models';
-import { nameEn } from '../data/models';
+import { nameEn, stopCos } from '../data/models';
 
 /** The Routes tab's search (RoutesScreen.kt). */
 const LETTER_OR_DIGIT = /[\p{L}\p{Nd}]/u;
@@ -48,9 +48,11 @@ export function filterStops(stops: Stop[], query: string, co: Company | null, he
   if (q === '' || (q.length < 2 && [...q].every((c) => c.codePointAt(0)! < 0x2e80))) return [];
   const hits: { s: Stop; rank: number; d: number; en: string }[] = [];
   for (const s of stops) {
-    if (co !== null && s.co !== co) continue;
-    const en = squash(nameEn(s.name)), tc = squash(s.name.tc);
-    const rank = en.startsWith(q) || tc.startsWith(q) ? 0 : en.includes(q) || tc.includes(q) ? 1 : -1;
+    // A shared stand is both companies' stop.
+    if (co !== null && !stopCos(s).includes(co)) continue;
+    // A shared stand also answers to the other company's name for it.
+    const names = [s.name, ...(s.other?.name ? [s.other.name] : [])].flatMap((n) => [squash(nameEn(n)), squash(n.tc)]);
+    const rank = names.some((n) => n.startsWith(q)) ? 0 : names.some((n) => n.includes(q)) ? 1 : -1;
     if (rank < 0) continue;
     hits.push({ s, rank, d: here ? metres(here, s) : 0, en: nameEn(s.name) });
   }

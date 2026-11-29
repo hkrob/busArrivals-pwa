@@ -3,8 +3,8 @@ import { EtaRepository } from '../data/eta';
 import { JointRepository } from '../data/joint';
 import { DEFAULT, inHongKong, nearest } from '../data/geo';
 import type { KV } from '../data/kv';
-import type { Company, FavRoute, LatLon, Ms, RouteArrivals, RouteInfo, Stop } from '../data/models';
-import { COMPANIES, favRouteKeyOf, favStopOf, favToStop, of, routeInfoKey, rowFavKey, stopKey } from '../data/models';
+import type { Company, FavRoute, FavStop, LatLon, Ms, RouteArrivals, RouteInfo, Stop } from '../data/models';
+import { answersFor, COMPANIES, favStopOf, seenAs, standOf, favToStop, of, routeInfoKey, rowFavKey, stopCos, stopKey } from '../data/models';
 import type { Net } from '../data/net';
 import { RouteCatalog, RouteRepository } from '../data/routeDetail';
 import type { RouteLine } from '../data/routeDetail';
@@ -75,6 +75,8 @@ export class Model {
     this.stops = new StopRepository(kv, http);
     this.joint = new JointRepository(http, kv);
     this.etas = new EtaRepository(http, this.stops, this.joint);
+    // Shared stands (one stop for KMB's and Citybus's poles at the same spot) come with the joint-route table.
+    this.joint.onTable((t) => this.stops.setStands(t?.stands ?? []));
     this.routesRepo = new RouteRepository(http, this.stops);
     this.catalog = new RouteCatalog(http, this.stops, kv);
     Tr.apply(this.store.settings.uiLang);
@@ -88,7 +90,12 @@ export class Model {
         lastCount = this.stops.stops.length;
         this.store.migrateStops((k) => this.stops.find(k));
         const open = this.stop && this.stops.find(stopKey(this.stop));
-        if (open && open !== this.stop) this.stop = open;
+        if (open && open !== this.stop) {
+          const was = this.stop!;
+          this.stop = open;
+          // Now a shared stand (or no longer one): its buses are a different set.
+          if (stopKey(open) !== stopKey(was) || JSON.stringify(open.other) !== JSON.stringify(was.other)) queueMicrotask(() => this.refreshStop());
+        }
       }
       this.changed();
     });
@@ -104,6 +111,7 @@ export class Model {
   /** Called once at start: cached data first, then the network. */
   async start() {
     this.stops.start();
+    void this.joint.table();
     if (this.stop) {
       const saved = await this.kv.get<StopArrivals>(`arrivals:${stopKey(this.stop)}`);
       if (saved && this.arrivals.updatedAt === null) this.arrivals = { ...saved, loading: false, error: null };
@@ -207,27 +215,53 @@ export class Model {
   }
 
   // ---- Favourites
+  /** The stop as now shown: merged (StopMerge) or a shared stand (mergeStands), or [s] if the list doesn't know it. */
+  shownStopKey(s: { co: Company; id: string }) { const f = this.stops.find(stopKey(s)); return f ? stopKey(f) : stopKey(s); }
+
+  /**
+   * Saved as a favourite under any of its keys: a stop merged from two, or a shared stand saved before the two
+   * companies' stops were shown as one.
+   */
+  savedStops(s: Stop): FavStop[] {
+    const shown = this.shownStopKey(s);
+    return this.favStops.filter((f) => stopKey(f) === stopKey(s) || this.shownStopKey(f) === shown);
+  }
+
   toggleFavStop(s: Stop) {
-    const f = favStopOf(s);
-    const added = this.store.toggleFavStop(f);
+    const mine = this.savedStops(s);
+    const added = mine.length === 0;
+    const changed = added ? [favStopOf(s)] : mine;
+    changed.forEach((f) => this.store.toggleFavStop(f));
     const name = of(s.name, this.settings.lang);
     this.say(added ? tr(`Added ${name} to favourites`, `已收藏 ${name}`) : tr(`Removed ${name} from favourites`, `已從收藏移除 ${name}`),
-      () => { this.store.toggleFavStop(f); this.changed(); });
+      () => { changed.forEach((f) => this.store.toggleFavStop(f)); this.changed(); });
     if (this.tab === 'Favourites') this.refreshFavourites();
   }
   toggleFavStopById(co: Company, id: string) { const s = this.stops.find(`${co}:${id}`); if (s) this.toggleFavStop(s); }
 
+  /**
+   * The favourite buses saved for row [r] at [s]: its own, or at a shared stand one saved for the other company's stop
+   * and direction before the two were shown as one (see answersFor).
+   */
+  savedRoutes(s: Stop, r: RouteArrivals): FavRoute[] {
+    const shown = this.shownStopKey(s);
+    return this.favRoutes.filter((f) => this.shownStopKey(f.stop) === shown && answersFor(r, f.co, f.route, f.dir, f.serviceType));
+  }
+
   toggleFavRoute(s: Stop, r: RouteArrivals) {
-    const fav: FavRoute = { co: r.co, route: r.route, dir: r.dir, serviceType: r.serviceType, dest: r.dest, stop: favStopOf(s) };
-    const added = this.store.toggleFavRoute(fav);
+    const mine = this.savedRoutes(s, r);
+    const added = mine.length === 0;
+    // Under the bus's own company's stop, so it finds its bus whether or not the stops are shown as one.
+    const changed: FavRoute[] = added ? [{ co: r.co, route: r.route, dir: r.dir, serviceType: r.serviceType, dest: r.dest, stop: favStopOf(standOf(this.stops.resolve(s), r.co)) }] : mine;
+    changed.forEach((f) => this.store.toggleFavRoute(f));
     this.say(added ? tr(`Added route ${r.route} to favourites`, `已收藏路線 ${r.route}`) : tr(`Removed route ${r.route} from favourites`, `已從收藏移除路線 ${r.route}`),
-      () => { this.store.toggleFavRoute(fav); this.changed(); });
+      () => { changed.forEach((f) => this.store.toggleFavRoute(f)); this.changed(); });
   }
   removeFavRoute(f: FavRoute) {
     this.store.toggleFavRoute(f);
     this.say(tr(`Removed route ${f.route} from favourites`, `已從收藏移除路線 ${f.route}`), () => { this.store.toggleFavRoute(f); this.changed(); });
   }
-  isFavRoute(s: Stop, r: RouteArrivals) { const k = rowFavKey(r, stopKey(s)); return this.favRoutes.some((f) => favRouteKeyOf(f) === k); }
+  isFavRoute(s: Stop, r: RouteArrivals) { return this.savedRoutes(s, r).length > 0; }
 
   // ---- Routes tab
   setRouteQuery(q: string) { this.routeQuery = q.replace(/\n/g, ' ').slice(0, 40); this.changed(); }
@@ -304,12 +338,13 @@ export class Model {
     const results = await Promise.all(COMPANIES.map(async (co): Promise<[Company, boolean] | null> => {
       try {
         if (co === 'KMB') {
-          const s = near.find((x) => x.co === co);
+          // A stop of this company alone tests just its feed; a shared stand only if there's none.
+          const s = near.find((x) => x.co === co && !x.other) ?? near.find((x) => stopCos(x).includes(co));
           if (!s) return null;
           await this.etas.arrivals(s);
         } else {
           let pick: [Stop, string] | null = null;
-          for (const s of near) if (s.co === co) { const r = this.stops.ctbRoutesAt(s.id)[0]; if (r) { pick = [s, r]; break; } }
+          for (const s of [...near.filter((x) => !x.other), ...near.filter((x) => x.other)]) if (s.co === co) { const r = this.stops.ctbRoutesAt(s.id)[0]; if (r) { pick = [s, r]; break; } }
           if (!pick) return null;
           await this.etas.arrivalsFor(pick[0], pick[1]);
         }
@@ -332,7 +367,7 @@ export class Model {
       const etas = await this.etas.arrivals(s);
       const now = Date.now();
       this.now = now;
-      const rows = await this.etas.withPartners(s, group(etas, now), now);
+      const rows = await this.etas.withPartners(s, group(etas, now), now, etas);
       const r: StopArrivals = { rows, updatedAt: now, loading: false, error: null };
       this.kv.set(`arrivals:${stopKey(s)}`, r);
       return r;
@@ -384,11 +419,12 @@ export class Model {
       ]);
       const now = Date.now();
       this.now = now;
-      const rows = group(times, now);
-      const found = rows.find((r) => r.co === d.row.co && r.route === d.row.route && r.dir === d.row.dir && r.serviceType === d.row.serviceType);
-      // Joint routes: the other company's buses too. Pass every row so only the main service gets them.
-      const merged = found ? (await this.etas.withPartners(d.stop, rows, now)).find((r) => r.co === found.co && r.route === found.route && r.dir === found.dir && r.serviceType === found.serviceType) : undefined;
-      const row = merged ?? found ?? { ...d.row, times: [], cos: undefined, partner: undefined };
+      // Joint routes: the other company's buses too. Pass every row so only the main service gets them. At a shared
+      // stand the bus may now be in the other company's row (see answersFor).
+      const rows = await this.etas.withPartners(d.stop, group(times, now), now, times);
+      // Seen from the company the page was opened for: its route line, direction and note stay put.
+      const found = rows.find((r) => answersFor(r, d.row.co, d.row.route, d.row.dir, d.row.serviceType));
+      const row = found ? seenAs(found, d.row.co, d.row.dir, d.row.serviceType) : { ...d.row, times: [], cos: undefined, partner: undefined };
       result = { ...d, row, line: line ?? d.line, loading: false, updatedAt: now,
         error: line === null && d.line === null ? tr("Couldn't load the route", '無法載入路線') : null };
     } catch {

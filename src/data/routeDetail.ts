@@ -2,7 +2,7 @@ import { GONE_MS } from './arrivals';
 import { Feeds, parseCtbEta, parseCtbRouteInfos, parseCtbRouteStops, parseKmbRouteEta, parseKmbRouteStops, parseKmbRoutes } from './feeds';
 import type { KV } from './kv';
 import type { Company, Eta, Ms, Names, RouteInfo, Stop } from './models';
-import { routeInfoKey, stopIds, stopKey } from './models';
+import { idsFor, routeInfoKey, stopIds, stopKey } from './models';
 import type { Net } from './net';
 import { pool } from './net';
 import type { StopRepository } from './stops';
@@ -90,7 +90,10 @@ export class RouteRepository {
   private names(co: Company) { return (id: string): Names => this.stops.find(`${co}:${id}`)?.name ?? { en: id, tc: id }; }
 
   async line(co: Company, route: string, dir: string, serviceType: number, stop: Stop): Promise<RouteLine> {
-    const mineIds = new Set(stopIds(this.stops.resolve(stop)));
+    // At a shared stand, the stand of the route's own company.
+    const here = this.stops.resolve(stop);
+    const ownIds = idsFor(here, co);
+    const mineIds = new Set(ownIds.length ? ownIds : stopIds(here));
     const inbound = dir === 'I';
     const now = Date.now();
     if (co === 'KMB') {

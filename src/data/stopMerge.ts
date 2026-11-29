@@ -1,6 +1,6 @@
 import { metres } from './geo';
 import { cmpStr } from './arrivals';
-import { favStopOf, favRouteKeyOf, nameEn, stopIds, stopKey } from './models';
+import { favStopOf, favRouteKeyOf, nameEn, stopIds, stopKey, stopKeys } from './models';
 import type { FavRoute, FavStop, Stop } from './models';
 
 /**
@@ -51,11 +51,37 @@ export function merge(stops: Stop[]): Stop[] {
   return out;
 }
 
-/** "CO:id" for every id (main and alt) -> the stop it belongs to. */
+/** "CO:id" for every id (main, alt and a shared stand's) -> the stop it belongs to. */
 export function index(stops: Stop[]): Map<string, Stop> {
   const m = new Map<string, Stop>();
-  for (const s of stops) for (const id of stopIds(s)) { const k = `${s.co}:${id}`; if (!m.has(k)) m.set(k, s); }
+  for (const s of stops) for (const k of stopKeys(s)) if (!m.has(k)) m.set(k, s);
   return m;
+}
+
+/**
+ * A KMB stop and a Citybus stop at the same stand (Aberdeen Street: KMB's pole and Citybus's are 9 m apart) shown as
+ * one stop with both companies' buses. The pairs come with the joint-route table (tools/build_stops.py in the Android
+ * repo): the same name, within 30 m, and buses at both heading the same way, so the stop across the road never pairs.
+ * The Citybus stop is the one shown (its name has the road too); the KMB stop's ids go in [other]. Without the table
+ * nothing changes. Run after merge(). (StandMerge in StopMerge.kt)
+ */
+export function mergeStands(stops: Stop[], stands: [string, string][]): Stop[] {
+  if (stands.length === 0) return stops;
+  const idx = index(stops);
+  const shown = new Map<string, Stop>();
+  const absorbed = new Set<string>();
+  for (const p of stands) {
+    if (!Array.isArray(p) || p.length !== 2) continue;
+    // Through the index: KMB lists some stands twice, and the pair may name the id merge() folded away.
+    const k = idx.get(`KMB:${p[0]}`);
+    const c = idx.get(`CTB:${p[1]}`);
+    if (!k || !c || k.co !== 'KMB' || c.co !== 'CTB' || k.other || c.other) continue;
+    if (absorbed.has(stopKey(k)) || shown.has(stopKey(c))) continue;
+    absorbed.add(stopKey(k));
+    shown.set(stopKey(c), { ...c, other: { co: 'KMB', ids: stopIds(k), name: k.name } });
+  }
+  if (shown.size === 0) return stops;
+  return stops.flatMap((s) => shown.get(stopKey(s)) ?? (absorbed.has(stopKey(s)) ? [] : [s]));
 }
 
 function distinctBy<T>(xs: T[], key: (x: T) => string): T[] {
@@ -70,7 +96,9 @@ function distinctBy<T>(xs: T[], key: (x: T) => string): T[] {
 export function migrate(stops: FavStop[], routes: FavRoute[], find: (key: string) => Stop | undefined): [FavStop[], FavRoute[]] | null {
   const fix = (f: FavStop): FavStop => {
     const s = find(stopKey(f));
-    return s && stopKey(s) !== stopKey(f) ? favStopOf(s) : f;
+    // Only within a company. A stop shown under the other company's stop (mergeStands) keeps its own key: the pairs
+    // come from a table that can go away, and the favourite must still find its stop when it does.
+    return s && stopKey(s) !== stopKey(f) && s.co === f.co ? favStopOf(s) : f;
   };
   const newStops = distinctBy(stops.map(fix), stopKey);
   const newRoutes = distinctBy(routes.map((r) => { const s = fix(r.stop); return s === r.stop ? r : { ...r, stop: s }; }), favRouteKeyOf);

@@ -53,7 +53,9 @@ export function group(etas: Eta[], now: Ms): RouteArrivals[] {
       serviceType: first.serviceType,
       dest: sorted.find((e) => !blank(e.dest))?.dest ?? first.dest,
       times,
-      remark: sorted.find((e) => !blank(e.remark))?.remark ?? { en: '', tc: '' },
+      // With times, a note from a row that has one: Citybus also lists KMB's departures on a joint route, as rows with
+      // no time and "KMB Cycle", which isn't about any bus shown.
+      remark: (times.length > 0 ? sorted.find((e) => e.eta !== null && !blank(e.remark)) : sorted.find((e) => !blank(e.remark)))?.remark ?? { en: '', tc: '' },
     };
   });
   // KMB repeats the same buses under every service-type variant of a route (route 110 comes back four times with

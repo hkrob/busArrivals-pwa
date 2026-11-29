@@ -132,6 +132,14 @@ export function header(text: string): HTMLElement { return h('div', { class: 'se
 export function routeBadge(route: string, co: Company): HTMLElement { return h('div', { class: `route-badge co-${co}` }, route); }
 
 /** A small operator tag: "KMB" in red, "CTB" in yellow. */
+/** A stop's operator dot: red for KMB, yellow for Citybus, half of each at a stand both share. */
+export function stopDot(cos: Company[]): HTMLElement {
+  const bg = cos.length > 1 ? `linear-gradient(90deg, ${companyColor(cos[0])} 50%, ${companyColor(cos[1])} 50%)` : companyColor(cos[0]);
+  return h('span', { class: 'co-dot', style: `background:${bg}` });
+}
+/** "KMB / LWB", "Citybus", or both at a shared stand. */
+export function companiesName(cos: Company[]): string { return cos.map(companyName).join(' · '); }
+
 export function companyTag(co: Company): HTMLElement { return h('span', { class: `co-tag co-${co}`, title: companyName(co) }, co); }
 
 export function segmented(options: string[], selected: number, onSelect: (i: number) => void, label: string): HTMLElement {

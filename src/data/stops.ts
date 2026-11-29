@@ -74,8 +74,18 @@ export class StopRepository {
   /** [s] as the app now knows it (merged, with all its ids), or [s] itself if it isn't in the list yet. */
   resolve(s: Stop): Stop { return this.find(stopKey(s)) ?? s; }
 
+  /** Shared stands from the joint-route table (see mergeStands); empty without one. */
+  private stands: [string, string][] = [];
+
+  /** New shared stands (the joint-route table loaded or changed): the stop list is rebuilt with them. */
+  setStands(list: [string, string][]) {
+    if (JSON.stringify(list) === JSON.stringify(this.stands)) return;
+    this.stands = list;
+    if (this.kmb.length > 0 || this.ctb) this.publish();
+  }
+
   private publish() {
-    const all = StopMerge.merge([...this.kmb, ...(this.ctb?.stops ?? [])]);
+    const all = StopMerge.mergeStands(StopMerge.merge([...this.kmb, ...(this.ctb?.stops ?? [])]), this.stands);
     this.byKey = StopMerge.index(all);
     this.stops = all;
     this.noteAge();

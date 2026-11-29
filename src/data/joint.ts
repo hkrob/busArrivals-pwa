@@ -19,6 +19,8 @@ export interface JointTable {
   builtAt: Ms;
   /** route -> company -> direction ("O"/"I") -> stop id -> [the other company's direction, its stop id]. */
   routes: Record<string, Partial<Record<Company, Record<string, Record<string, [string, string]>>>>>;
+  /** Shared stands: [KMB stop id, Citybus stop id], closest first (see stopMerge.ts mergeStands). */
+  stands?: [string, string][];
 }
 
 export const JOINT_URL = 'https://hkbus.robcloud.org/joint-v1.json.gz';
@@ -78,7 +80,7 @@ const blank = (n: Names) => n.en.trim() === '' && n.tc.trim() === '';
  * The row keeps its own company, direction and service type, so favourites and the bus page find it as before.
  * Only [partner]'s route and direction count (at a terminus Citybus answers for both directions).
  */
-export function mergeRow(row: RouteArrivals, partner: Partner, etas: Eta[], now: Ms): RouteArrivals {
+export function mergeRow(row: RouteArrivals, partner: Partner, etas: Eta[], now: Ms, local = false): RouteArrivals {
   const theirs = etas.filter((e) => e.co === partner.co && e.route === row.route && e.dir === partner.dir)
     .sort((a, b) => a.seq - b.seq);
   const pt = [...new Set(theirs.map((e) => e.eta).filter((t): t is Ms => t !== null && t > now - GONE_MS))];
@@ -92,7 +94,7 @@ export function mergeRow(row: RouteArrivals, partner: Partner, etas: Eta[], now:
     times: both.map((x) => x[0]),
     cos: both.map((x) => x[1]),
     // The note of a bus with a time. Citybus lists KMB's departures as rows with no time and "KMB Cycle": not its bus.
-    partner: { co: partner.co, remark: theirs.find((e) => e.eta !== null && !blank(e.remark))?.remark ?? { en: '', tc: '' } },
+    partner: { co: partner.co, remark: theirs.find((e) => e.eta !== null && !blank(e.remark))?.remark ?? { en: '', tc: '' }, dir: partner.dir, local },
   };
 }
 
@@ -108,6 +110,16 @@ export class JointRepository {
   private loaded = false;
   private failedAt = -Infinity;
   private fetching: Promise<JointTable | null> | null = null;
+  private listeners = new Set<(t: JointTable | null) => void>();
+  private last: JointTable | null | undefined = undefined;
+
+  /** Called with the table in use as it loads and refreshes: the stop list follows it for shared stands. */
+  onTable(f: (t: JointTable | null) => void) { this.listeners.add(f); return () => this.listeners.delete(f); }
+  private use(t: JointTable | null) {
+    if (t === this.last) return;
+    this.last = t;
+    this.listeners.forEach((f) => f(t));
+  }
 
   constructor(private http: Net, private kv: KV, private now: () => Ms = Date.now) {}
 
@@ -122,6 +134,7 @@ export class JointRepository {
     }
     const now = this.now();
     const usable = this.memory ? validJoint(this.memory, now) : null;
+    this.use(usable);
     const due = now - this.savedAt >= JOINT_REFRESH_MS && now - this.failedAt >= JOINT_RETRY_MS;
     if (usable) {
       if (due) void this.download();
@@ -138,6 +151,7 @@ export class JointRepository {
         if (!t) { this.failedAt = this.now(); return this.memory ? validJoint(this.memory, this.now()) : null; }
         this.memory = t;
         this.savedAt = this.now();
+        this.use(t);
         try { await this.kv.set('joint-v1', { savedAt: this.savedAt, table: t } satisfies SavedJoint); } catch { /* memory is enough */ }
         return t;
       } catch {

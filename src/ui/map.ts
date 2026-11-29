@@ -48,7 +48,7 @@ export class BusMap {
   private map: L.Map;
   private layers: { base: L.TileLayer; labels: L.TileLayer };
   private lang: Lang;
-  private markers = new Map<string, { m: L.Marker; fav: boolean; pin: boolean }>();
+  private markers = new Map<string, { m: L.Marker; fav: boolean; pin: boolean; stop: Stop }>();
   private me: L.Marker | null = null;
   private lastMove = 0;
   private stops: Stop[] = [];
@@ -135,9 +135,10 @@ export class BusMap {
       const fav = this.favKeys.has(k);
       const pin = k === this.highlight;
       const cur = this.markers.get(k);
-      if (cur && cur.fav === fav && cur.pin === pin) continue;
+      // The same stop object: a stop that became a shared stand keeps its key but needs its two-colour dot.
+      if (cur && cur.fav === fav && cur.pin === pin && cur.stop === s) continue;
       cur?.m.remove();
-      const cls = `co-${s.co}${pin ? ' pin' : fav ? ' fav' : ''}`;
+      const cls = `co-${s.co}${s.other ? ' co-both' : ''}${pin ? ' pin' : fav ? ' fav' : ''}`;
       const m = L.marker([s.lat, s.lon], {
         icon: dotIcon(cls, pin ? 30 : fav ? 24 : 18), title: of(s.name, this.lang), zIndexOffset: pin ? 500 : fav ? 100 : 0, keyboard: false,
         bubblingMouseEvents: false,
@@ -150,7 +151,7 @@ export class BusMap {
         pressable(el, () => this.cb.onTap(s), () => this.cb.onLongPress(s));
       });
       m.addTo(this.map);
-      this.markers.set(k, { m, fav, pin });
+      this.markers.set(k, { m, fav, pin, stop: s });
     }
   }
 }
@@ -182,7 +183,7 @@ export function stopMap(stop: Stop, me: LatLon | null, lang: Lang): HTMLElement 
     const l = baseLayers(lang);
     l.base.addTo(map);
     l.labels.addTo(map);
-    L.marker([stop.lat, stop.lon], { icon: dotIcon(`co-${stop.co} pin`, 30), interactive: false, keyboard: false }).addTo(map);
+    L.marker([stop.lat, stop.lon], { icon: dotIcon(`co-${stop.co}${stop.other ? ' co-both' : ''} pin`, 30), interactive: false, keyboard: false }).addTo(map);
     entry = { el, map, langKey, me: null };
     stopMaps.set(key, entry);
   }

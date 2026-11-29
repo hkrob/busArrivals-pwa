@@ -62,11 +62,36 @@ export interface Stop {
   lon: number;
   /** Other ids for the same spot: the operator lists some stands more than once (see StopMerge). */
   alt?: string[];
+  /** The other company's stop at the same stand, shown as this one (see stopMerge.ts mergeStands). */
+  other?: Stand;
+}
+
+/** One company's ids for a stop shown under the other company's stop. */
+export interface Stand {
+  co: Company;
+  ids: string[];
+  /** That company's own name for it, which search also matches ("Block 8 Richland Gardens"). */
+  name?: Names;
 }
 /** Unique across operators: KMB and Citybus number their stops independently. */
 export const stopKey = (s: { co: Company; id: string }) => `${s.co}:${s.id}`;
 /** Every id this stop answers to; arrivals are fetched for all of them. */
 export const stopIds = (s: Stop) => [s.id, ...(s.alt ?? [])];
+/** The companies whose buses stop here: one, or both at a shared stand. */
+export const stopCos = (s: Stop): Company[] => (s.other ? [s.co, s.other.co] : [s.co]);
+/** This stop's ids at [co]: its own, the shared stand's, or none. */
+export const idsFor = (s: Stop, co: Company): string[] => (co === s.co ? stopIds(s) : s.other?.co === co ? s.other.ids : []);
+/** "CO:id" for every id of every company here. */
+export const stopKeys = (s: Stop): string[] => stopCos(s).flatMap((c) => idsFor(s, c).map((id) => `${c}:${id}`));
+/**
+ * [co]'s own stop here, under its own key: what a favourite bus saves, so it finds its bus whether or not the two
+ * companies' stops are shown as one (the pairs come from a table that may not have loaded yet).
+ */
+export function standOf(s: Stop, co: Company): Stop {
+  const o = s.other;
+  if (co === s.co || !o || o.co !== co || o.ids.length === 0) return s;
+  return { co, id: o.ids[0], name: o.name ?? s.name, lat: s.lat, lon: s.lon, alt: o.ids.slice(1) };
+}
 
 /** One expected departure from the stop. eta is null when the operator has no time to give; remark then says why. */
 export interface Eta {
@@ -98,7 +123,8 @@ export interface RouteArrivals {
    * remark. Absent on other routes, and on rows saved before this existed.
    */
   cos?: Company[];
-  partner?: { co: Company; remark: Names };
+  /** dir: the other company's direction. local: its buses were the same shared stand's, its row folded into this one. */
+  partner?: { co: Company; remark: Names; dir?: string; local?: boolean };
 }
 export const nextOf = (r: RouteArrivals): Ms | null => r.times[0] ?? null;
 export const favRouteKey = (co: Company, route: string, dir: string, serviceType: number, stopKeyStr: string) =>
@@ -120,3 +146,21 @@ export const routeInfoKey = (r: RouteInfo) => `${r.co}:${r.route}:${r.dir}:${r.s
 export const isSpecial = (r: RouteInfo) => r.serviceType !== 1;
 
 export interface LatLon { lat: number; lon: number }
+
+/**
+ * [r] as seen from [co]'s side: at a shared stand a folded row belongs to the stop's company, but a bus page or
+ * favourite opened for the other company keeps showing that company's route, direction and note.
+ */
+export function seenAs(r: RouteArrivals, co: Company, dir: string, serviceType: number): RouteArrivals {
+  const p = r.partner;
+  if (co === r.co || !p || p.co !== co) return r;
+  return { ...r, co, dir, serviceType, remark: p.remark, partner: { ...p, co: r.co, remark: r.remark, dir: r.dir } };
+}
+
+/**
+ * Whether [r] is the bus a favourite or the bus page asks for. At a shared stand a joint route's two rows become one,
+ * so the row also answers for the other company's direction. (RouteArrivals.answersFor in Models.kt)
+ */
+export const answersFor = (r: RouteArrivals, co: Company, route: string, dir: string, serviceType: number): boolean =>
+  route === r.route && ((co === r.co && dir === r.dir && serviceType === r.serviceType) ||
+    (r.partner?.co === co && r.partner.dir === dir && r.partner.local === true));
