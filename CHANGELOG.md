@@ -1,0 +1,10 @@
+# Bus Arrivals for the web: changelog
+
+Newest first. The newest "## version" section is shown in full under "What's new" on the About tab;
+older ones show only their "> " summary line. Write it for people, not for developers.
+
+## 1.0.0
+> Bus Arrivals in your browser
+- Hong Kong's bus stops on the Lands Department's map, with live arrival times for KMB, Long Win and Citybus, straight from the government's open data.
+- Search routes and stops, see where your bus is along its route, and keep favourite stops and buses.
+- Install it to your home screen. It opens offline with your last stops and times, and shows a red ✕ when times can't be refreshed.
