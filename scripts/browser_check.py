@@ -4,6 +4,7 @@ Needs `npm run build && npx vite preview --port 4173` running. Uses the live gov
 Run: python3 scripts/browser_check.py OUT_DIR [light|dark] [en|zh]
 """
 import json
+import os
 import sys
 import time
 from playwright.sync_api import sync_playwright
@@ -11,7 +12,7 @@ from playwright.sync_api import sync_playwright
 out = sys.argv[1]
 scheme = sys.argv[2] if len(sys.argv) > 2 else "light"
 lang = sys.argv[3] if len(sys.argv) > 3 else "en"
-URL = "http://localhost:4173/"
+URL = os.environ.get("BASE", "http://localhost:4173/")
 TST = {"latitude": 22.2955, "longitude": 114.1694}  # Tsim Sha Tsui, by the Peking Road stops
 tag = f"{scheme}-{lang}"
 problems = []
