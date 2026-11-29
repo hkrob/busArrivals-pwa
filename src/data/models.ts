@@ -93,6 +93,12 @@ export interface RouteArrivals {
   /** Upcoming times, soonest first. Empty when the operator only had a remark. */
   times: Ms[];
   remark: Names;
+  /**
+   * On a route both companies run (see joint.ts): which company each of [times] is, and the other company with its
+   * remark. Absent on other routes, and on rows saved before this existed.
+   */
+  cos?: Company[];
+  partner?: { co: Company; remark: Names };
 }
 export const nextOf = (r: RouteArrivals): Ms | null => r.times[0] ?? null;
 export const favRouteKey = (co: Company, route: string, dir: string, serviceType: number, stopKeyStr: string) =>

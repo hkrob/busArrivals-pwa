@@ -1,5 +1,6 @@
 import { group } from '../data/arrivals';
 import { EtaRepository } from '../data/eta';
+import { JointRepository } from '../data/joint';
 import { DEFAULT, inHongKong, nearest } from '../data/geo';
 import type { KV } from '../data/kv';
 import type { Company, FavRoute, LatLon, Ms, RouteArrivals, RouteInfo, Stop } from '../data/models';
@@ -39,6 +40,7 @@ export class Model {
   readonly store = new SettingsStore();
   readonly stops: StopRepository;
   readonly etas: EtaRepository;
+  readonly joint: JointRepository;
   readonly routesRepo: RouteRepository;
   readonly catalog: RouteCatalog;
 
@@ -71,7 +73,8 @@ export class Model {
 
   constructor(private kv: KV, http: Net) {
     this.stops = new StopRepository(kv, http);
-    this.etas = new EtaRepository(http, this.stops);
+    this.joint = new JointRepository(http, kv);
+    this.etas = new EtaRepository(http, this.stops, this.joint);
     this.routesRepo = new RouteRepository(http, this.stops);
     this.catalog = new RouteCatalog(http, this.stops, kv);
     Tr.apply(this.store.settings.uiLang);
@@ -329,7 +332,8 @@ export class Model {
       const etas = await this.etas.arrivals(s);
       const now = Date.now();
       this.now = now;
-      const r: StopArrivals = { rows: group(etas, now), updatedAt: now, loading: false, error: null };
+      const rows = await this.etas.withPartners(s, group(etas, now), now);
+      const r: StopArrivals = { rows, updatedAt: now, loading: false, error: null };
       this.kv.set(`arrivals:${stopKey(s)}`, r);
       return r;
     } catch {
@@ -380,8 +384,11 @@ export class Model {
       ]);
       const now = Date.now();
       this.now = now;
-      const row = group(times, now).find((r) => r.co === d.row.co && r.route === d.row.route && r.dir === d.row.dir && r.serviceType === d.row.serviceType)
-        ?? { ...d.row, times: [] };
+      const rows = group(times, now);
+      const found = rows.find((r) => r.co === d.row.co && r.route === d.row.route && r.dir === d.row.dir && r.serviceType === d.row.serviceType);
+      // Joint routes: the other company's buses too. Pass every row so only the main service gets them.
+      const merged = found ? (await this.etas.withPartners(d.stop, rows, now)).find((r) => r.co === found.co && r.route === found.route && r.dir === found.dir && r.serviceType === found.serviceType) : undefined;
+      const row = merged ?? found ?? { ...d.row, times: [], cos: undefined, partner: undefined };
       result = { ...d, row, line: line ?? d.line, loading: false, updatedAt: now,
         error: line === null && d.line === null ? tr("Couldn't load the route", '無法載入路線') : null };
     } catch {

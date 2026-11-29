@@ -2,6 +2,7 @@ import { ARRIVAL_SORTS, label, minutes, sortLabel, sortRows } from '../data/arri
 import { distanceLabel, metres, nearest } from '../data/geo';
 import type { Company, FavRoute, FavStop, Lang, RouteArrivals, RouteInfo, Stop } from '../data/models';
 import { companyName, favRouteKeyOf, favToStop, isSpecial, main, of, routeInfoKey, rowFavKey, stopIds, stopKey } from '../data/models';
+import { coAt } from '../data/joint';
 import { ourTime } from '../data/routeDetail';
 import type { RouteStop } from '../data/routeDetail';
 import { tr } from '../data/tr';
@@ -94,22 +95,38 @@ function stopMapCard(m: Model, s: Stop, onOpen: () => void): HTMLElement {
   return h('div', { class: 'map-card' }, stopMap(s, m.location, m.settings.lang), over, h('span', { class: 'pill tiny map-open' }, tr('Open map', '打開地圖')));
 }
 
+/** A small dot in the company's colour, before a time on a route both companies run. */
+const timeDot = (co: Company) => h('span', { class: `tdot co-${co}`, title: companyName(co) });
+
 export function arrivalRow(r: RouteArrivals, lang: Lang, now: number, fav: boolean, onTap: () => void, onLong: () => void, subtitle?: string): HTMLElement {
   const next = r.times[0] ?? null;
-  const later = r.times.slice(1, 3).map((t) => minutes(t, now));
-  const detail = later.length ? tr('then ', '其後 ') + later.join(', ') + tr(' min', ' 分鐘') : of(r.remark, lang);
-  const spoken = tr('Route ', '路線 ') + r.route + tr(' to ', ' 往 ') + of(r.dest, lang) + ', ' + (next !== null ? label(next, now) : tr('no time given', '沒有時間')) + (fav ? tr(', favourite', '，已收藏') : '');
-  const sub = [subtitle, detail.trim() ? detail : null].filter(Boolean).join(' · ');
+  // On a joint route (619: KMB and Citybus) each time is marked with its company's colour.
+  const joint = !!r.cos && !!r.partner;
+  const later = r.times.slice(1, 3).map((t, i) => ({ m: minutes(t, now), co: coAt(r, i + 1) }));
+  const detailText = later.length ? tr('then ', '其後 ') + later.map((x) => x.m).join(', ') + tr(' min', ' 分鐘') : of(r.remark, lang);
+  const whose = (co: Company) => (joint ? ` (${companyName(co)})` : '');
+  const spoken = tr('Route ', '路線 ') + r.route + tr(' to ', ' 往 ') + of(r.dest, lang) + ', ' +
+    (next !== null ? label(next, now) + whose(coAt(r, 0)) : tr('no time given', '沒有時間')) +
+    (later.length ? ', ' + tr('then ', '其後 ') + later.map((x) => x.m + tr(' min', ' 分鐘') + whose(x.co)).join(', ') : '') +
+    (fav ? tr(', favourite', '，已收藏') : '');
+  let sub: HTMLElement | null = null;
+  if (joint && later.length) {
+    sub = h('div', { class: 'sub clamp2' }, ...(subtitle ? [subtitle + ' · '] : []), tr('then ', '其後 '),
+      ...later.flatMap((x, i) => [i ? ', ' : '', timeDot(x.co), String(x.m)]), tr(' min', ' 分鐘'));
+  } else {
+    const text = [subtitle, detailText.trim() ? detailText : null].filter(Boolean).join(' · ');
+    if (text) sub = h('div', { class: 'sub clamp2' }, text);
+  }
   const m = next === null ? null : minutes(next, now);
   const fig = m === null ? h('div', { class: 'fig none' }, '—')
-    : m === 0 ? h('div', { class: 'fig due' }, tr('Due', '即將到站'))
-    : h('div', { class: 'fig' }, h('span', { class: 'fig-n' }, String(m)), h('span', { class: 'fig-u' }, tr(' min', ' 分鐘')));
+    : m === 0 ? h('div', { class: 'fig due' }, joint ? timeDot(coAt(r, 0)) : null, tr('Due', '即將到站'))
+    : h('div', { class: 'fig' }, joint ? timeDot(coAt(r, 0)) : null, h('span', { class: 'fig-n' }, String(m)), h('span', { class: 'fig-u' }, tr(' min', ' 分鐘')));
   const row = h('div', { class: 'row arrival', 'aria-label': spoken },
     routeBadge(r.route, r.co),
     h('div', { class: 'grow' },
       h('div', { class: 'line' }, h('span', { class: 'name' }, '→ ' + main(r.dest, lang)), fav && star()),
       secondName(r.dest, lang, 'name2 indent'),
-      sub ? h('div', { class: 'sub clamp2' }, sub) : null),
+      sub),
     fig);
   return pressable(row, onTap, onLong, favLabel(fav));
 }
@@ -192,7 +209,7 @@ export function busScreen(m: Model): HTMLElement[] {
     iconBtn(fav ? 'star' : 'starOutline', fav ? tr('Remove bus from favourites', '從收藏移除此路線') : tr('Add bus to favourites', '收藏此路線'), () => m.toggleFavRoute(d.stop, r), fav ? 'var(--warning)' : 'var(--keyText)')));
   out.push(h('div', { class: 'title-row' }, routeBadge(r.route, r.co),
     h('div', { class: 'grow' }, h('h2', { class: 'big-dest' }, '→ ' + main(r.dest, lang)), secondName(r.dest, lang, 'big-dest2'),
-      h('div', { class: 'tag-row' }, companyTag(r.co), h('span', { class: 'sub14 ellipsis' }, tr('at ', '於 ') + of(d.stop.name, lang))))));
+      h('div', { class: 'tag-row' }, companyTag(r.co), r.partner ? companyTag(r.partner.co) : null, h('span', { class: 'sub14 ellipsis' }, tr('at ', '於 ') + of(d.stop.name, lang))))));
   // Next arrivals.
   out.push(header(tr('Next arrivals', '下一班車')));
   const next = h('div', { class: 'next' });
@@ -201,16 +218,30 @@ export function busScreen(m: Model): HTMLElement[] {
     next.append(h('div', { class: 'next-row' }, ...r.times.slice(0, 3).map((t, i) => {
       const mm = minutes(t, m.now);
       const spoken = (mm === 0 ? tr('Due', '即將到站') : tr(`${mm} minutes`, `${mm} 分鐘`)) + tr(', at ', '，') + clockOf(t);
-      return h('div', { class: i === 0 ? 'next-item first' : 'next-item', 'aria-label': spoken },
+      const co = coAt(r, i);
+      return h('div', { class: i === 0 ? 'next-item first' : 'next-item', 'aria-label': spoken + (r.partner ? ', ' + companyName(co) : '') },
         mm === 0 ? h('div', { class: 'n-due' }, tr('Due', '即將到站')) : h('div', { class: 'n-fig' }, h('span', { class: 'n-num' }, String(mm)), h('span', { class: 'n-unit' }, tr(' min', ' 分鐘'))),
-        h('div', { class: 'n-clock' }, clockOf(t)));
+        h('div', { class: 'n-clock' }, clockOf(t)),
+        r.partner ? h('div', { class: 'n-co' }, companyTag(co)) : null);
     })));
-    const rmk = of(r.remark, lang);
-    if (rmk.trim()) next.append(h('div', { class: 'sub' }, rmk));
+    if (r.partner) {
+      // Each company's own note ("Scheduled Bus"), for the companies among the times shown.
+      const shown = new Set(r.times.slice(0, 3).map((_, i) => coAt(r, i)));
+      for (const [co, rm] of [[r.co, r.remark], [r.partner.co, r.partner.remark]] as const) {
+        const t = of(rm, lang);
+        if (shown.has(co) && t.trim()) next.append(h('div', { class: 'sub' }, companyName(co) + tr(': ', '：') + t));
+      }
+    } else {
+      const rmk = of(r.remark, lang);
+      if (rmk.trim()) next.append(h('div', { class: 'sub' }, rmk));
+    }
   }
   out.push(next);
   out.push(stopMapCard(m, d.stop, () => { const s = m.stops.find(stopKey(d.stop)) ?? d.stop; m.closeBus(); m.showOnMap(s); }));
   out.push(header(tr('Route', '路線')), h('div', { class: 'route-summary' }, routeSummary(line, d.loading, lang)));
+  // The line follows this company's buses only; the times above include both.
+  if (r.partner) out.push(h('div', { class: 'route-summary' }, tr(`Shows ${companyName(r.co)} buses. ${companyName(r.partner.co)} also runs this route; its buses are in the times above.`,
+    `只顯示${companyName(r.co)}巴士。${companyName(r.partner.co)}亦行走此路線，其班次已包括在上面的時間。`)));
   if (line) {
     const favStopKeys = new Set(m.favStops.flatMap((f) => (m.stops.find(stopKey(f)) ? stopIds(m.stops.find(stopKey(f))!) : [f.id]).map((id) => `${f.co}:${id}`)));
     const passed = line.busBefore ?? 0;
