@@ -3,6 +3,10 @@
 Newest first. The newest "## version" section is shown in full under "What's new" on the About tab;
 older ones show only their "> " summary line. Write it for people, not for developers.
 
+## 1.0.1
+> Meet the Android app
+- About now introduces Bus Arrivals for Android, with arrival alerts and a home-screen widget, and a button to download it.
+
 ## 1.0.0
 > Bus Arrivals in your browser
 - Hong Kong's bus stops on the Lands Department's map, with live arrival times for KMB, Long Win and Citybus, straight from the government's open data.
