@@ -13,6 +13,9 @@
 /fonts/*
   Cache-Control: public, max-age=2592000
 /*
+  # Where the page may send requests and load images from: the bus feeds, the stop list, the map, and Cloudflare's
+  # visit counter. Scripts aren't limited, because Cloudflare adds its own (Rocket Loader, bot checks) to pages it serves.
+  Content-Security-Policy: connect-src 'self' https://data.etabus.gov.hk https://rt.data.gov.hk https://hkbus.robcloud.org https://mapapi.geodata.gov.hk https://cloudflareinsights.com; img-src 'self' data: blob: https://mapapi.geodata.gov.hk; object-src 'none'; base-uri 'self'
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: geolocation=(self), camera=(), microphone=()

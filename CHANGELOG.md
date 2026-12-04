@@ -3,6 +3,11 @@
 Newest first. The newest "## version" section is shown in full under "What's new" on the About tab;
 older ones show only their "> " summary line. Write it for people, not for developers.
 
+## 1.2.2
+> Clearer privacy page for visit counts
+- The privacy page lists exactly what the visit counter sends, and the site now tells browsers to send requests only to the bus feeds, the stop list, the map and the visit counter.
+- Only the live site counts visits. (The Android app doesn't count visits; this is web only.)
+
 ## 1.2.1
 > Anonymous visit counts
 - The app now counts how often it's opened, with Cloudflare Web Analytics: no cookies, nothing stored on your device, and no details about you. The privacy page explains what is sent.

@@ -14,11 +14,17 @@ Bus Arrivals (web) has no accounts and no ads. There is no server of our own beh
 
 ## Visit counts
 
-Each time the app opens, it tells **Cloudflare Web Analytics** (`cloudflareinsights.com`) that a page was loaded, with
-how long it took. This only counts visits: it uses no cookies, stores nothing on your device, and doesn't follow you
-across sites or build a profile of you. Cloudflare sees your IP address, as with any request, and reports visits only
-in totals (by country, browser and device type), never by person. Your favourites, searches and location are never
-sent. A content blocker that blocks `cloudflareinsights.com` stops it without affecting the app.
+Each time the app opens while online, Cloudflare's visit-counting script (**Cloudflare Web Analytics**,
+`cloudflareinsights.com`) reports the visit. It sends the page address (always just `bus.robcloud.org/`: the app never
+puts stops, searches or favourites in it), the site you came from, if any, your browser and device type, screen size,
+and how long the page took to load. Cloudflare also sees your IP address, as with any request. It uses no cookies,
+stores nothing on your device, doesn't follow you across sites, and reports visits only in totals (by country, browser
+and device type), never by person. A content blocker that blocks `cloudflareinsights.com` stops it without affecting
+the app.
+
+Your favourites, searches and location are never sent. That script is Cloudflare's and runs in the page, so this
+relies on Cloudflare; as a safeguard, the site tells your browser to send requests only to the bus companies' feeds,
+the stop list, the map and Cloudflare's visit counter. The Android app doesn't count visits.
 
 ## Your location
 

@@ -4,11 +4,27 @@ import { readFileSync } from 'node:fs';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
+/**
+ * Cloudflare Web Analytics (no cookies), only in the live build: Cloudflare Pages builds of main, or BEACON=1 to test
+ * it. Local runs and preview branches don't report. Cloudflare adds its own copy to pages it serves; this one is in the
+ * page itself so opens from the service worker's saved copy count too, while the device is online (offline, the
+ * script can't load or report).
+ */
+const beacon = {
+  name: 'cf-beacon',
+  apply: 'build' as const,
+  transformIndexHtml(html: string) {
+    if (process.env.CF_PAGES_BRANCH !== 'main' && process.env.BEACON !== '1') return html;
+    return html.replace('</body>', `    <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "a4c73506178b4e1ab161d6fab138c5e9", "spa": false}'></script>\n  </body>`);
+  },
+};
+
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   build: { target: 'es2022', sourcemap: true },
   test: { include: ['tests/**/*.test.ts'] },
   plugins: [
+    beacon,
     VitePWA({
       registerType: 'prompt',
       injectRegister: false,
