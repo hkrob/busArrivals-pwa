@@ -3,6 +3,10 @@
 Newest first. The newest "## version" section is shown in full under "What's new" on the About tab;
 older ones show only their "> " summary line. Write it for people, not for developers.
 
+## 1.2.1
+> Anonymous visit counts
+- The app now counts how often it's opened, with Cloudflare Web Analytics: no cookies, nothing stored on your device, and no details about you. The privacy page explains what is sent.
+
 ## 1.2.0
 > KMB and Citybus stops at the same spot are now one stop
 - About 1,200 stops where KMB and Citybus buses stop at the same place, such as Aberdeen Street on Caine Road, now show as one stop with both companies' buses, instead of two stops a few metres apart. Its dot on the map is half red, half yellow.

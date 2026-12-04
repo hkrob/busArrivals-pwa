@@ -99,7 +99,7 @@ export function aboutScreen(m: Model, env: AboutEnv, openFeedback: () => void): 
   out.push(h('p', { class: 'data-note' }, tr('Arrival times and stops: KMB/LWB and Citybus real-time ETA data from DATA.GOV.HK. Map: © Lands Department, HKSAR Government. Times are the operators\' estimates and can change.',
     '到站時間及巴士站：九巴／龍運及城巴實時到站數據，來自資料一線通 DATA.GOV.HK。地圖：© 香港特別行政區政府地政總署。時間為巴士公司的估計，可能會有變動。')));
   out.push(linkRow('openInNew', 'DATA.GOV.HK', tr('The open data behind the arrival times', '到站時間背後的開放數據'), DATA_URL));
-  out.push(linkRow('openInNew', tr('Privacy', '私隱政策'), tr('No accounts, ads or tracking. Location stays on your device.', '沒有帳戶、廣告或追蹤，位置只留在你的裝置。'), `${SOURCE_URL}/blob/main/PRIVACY.md`));
+  out.push(linkRow('openInNew', tr('Privacy', '私隱政策'), tr('No accounts or ads. Visits are counted anonymously, with no cookies. Location stays on your device.', '沒有帳戶或廣告。只以匿名方式統計瀏覽次數，不使用 cookies。位置只留在你的裝置。'), `${SOURCE_URL}/blob/main/PRIVACY.md`));
   out.push(linkRow('openInNew', 'github.com/hkrob/busArrivals-pwa', tr('Source code for this web app', '此網頁應用程式的原始碼'), SOURCE_URL));
 
   out.push(header(tr("What's new", '新功能')));

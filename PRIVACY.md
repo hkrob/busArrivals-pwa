@@ -1,6 +1,6 @@
 # Privacy
 
-Bus Arrivals (web) has no accounts, no ads, no analytics and no tracking. There is no server of our own behind it.
+Bus Arrivals (web) has no accounts and no ads. There is no server of our own behind it.
 
 ## What the app sends, and to whom
 
@@ -11,6 +11,14 @@ Bus Arrivals (web) has no accounts, no ads, no analytics and no tracking. There 
 - **The bus stop list** is a ready-made file downloaded from `hkbus.robcloud.org`, so the app doesn't have to fetch
   thousands of stops one by one.
 - **The app itself** is served by Cloudflare Pages at `bus.robcloud.org`.
+
+## Visit counts
+
+Each time the app opens, it tells **Cloudflare Web Analytics** (`cloudflareinsights.com`) that a page was loaded, with
+how long it took. This only counts visits: it uses no cookies, stores nothing on your device, and doesn't follow you
+across sites or build a profile of you. Cloudflare sees your IP address, as with any request, and reports visits only
+in totals (by country, browser and device type), never by person. Your favourites, searches and location are never
+sent. A content blocker that blocks `cloudflareinsights.com` stops it without affecting the app.
 
 ## Your location
 
